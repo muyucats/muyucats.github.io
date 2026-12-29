@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# 身体感知 Termux 一键安装 v0.2.2 · 三猫山大王
+# 身体感知 Termux 一键安装 v0.2.3 · 三猫山大王
 # 上游 Body Sense Bridge：金鱼蓝 (Inary) × 暖永恒 (Warmie)，MIT。
 # 本脚本仅在 Android Termux 运行，账号授权由本人完成，默认不创建任何公网连接。
 set -Eeuo pipefail
@@ -48,7 +48,22 @@ else
   [[ "$(git -C "$STAGE" rev-parse HEAD)" == "$PIN" ]] || { say '上游版本校验失败。'; exit 1; }
   (
     cd "$STAGE/termux"
-    USE_TUNA_TERMUX=0 PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.org/simple}" bash bootstrap.sh
+    # Keep this configuration local to this install; do not modify pip's global settings.
+    export USE_TUNA_TERMUX=0
+    export PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.org/simple}"
+    export PIP_EXTRA_INDEX_URL="https://termux-user-repository.github.io/pypi/"
+    export PIP_ONLY_BINARY=:all:
+    # Reuse a working Android wheel pair, preventing dependency resolution from replacing it.
+    if [[ -x "$BASE/venv/bin/python" ]] && "$BASE/venv/bin/python" -c 'import pydantic,pydantic_core; print("pydantic=="+pydantic.__version__); print("pydantic-core=="+pydantic_core.__version__)' > "$STAGE/installed-constraints.txt" 2>/dev/null; then
+      export PIP_CONSTRAINT="$STAGE/installed-constraints.txt"
+      say '已发现可用的 Pydantic 预编译依赖，将保留现有版本。'
+      cat "$PIP_CONSTRAINT"
+    fi
+    say '使用 Termux 社区预编译 wheel，禁止 pip 自动回退到源码编译。若没有兼容依赖会直接报错。'
+    if ! bash bootstrap.sh; then
+      say '安装未完成：请保留现有虚拟环境并发送最后几行错误（不要发送登录链接或凭据）。'
+      exit 1
+    fi
   )
 fi
 [[ -x "$BASE/venv/bin/python" && -f "$BASE/poll.py" && -f "$BASE/config.json" ]] || { say '采集端安装未完成，请检查提示后重试。'; exit 1; }
@@ -368,7 +383,7 @@ mv -f "$APP/sully_bridge.py.tmp" "$APP/sully_bridge.py"
 chmod 600 "$APP/sully_bridge.py"
 "$BASE/venv/bin/python" -m py_compile "$APP/sully_bridge.py"
 { printf '#!%s\n' "$(command -v bash)"; cat <<'__SULLY_LAUNCH_021__'
-# sully-body one-click launcher v0.2.2
+# sully-body one-click launcher v0.2.3
 set -Eeuo pipefail
 umask 077
 BASE="$HOME/body-sense-bridge"
